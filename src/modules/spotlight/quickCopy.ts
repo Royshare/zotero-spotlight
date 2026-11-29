@@ -14,43 +14,43 @@
 
 export type CopyKind = "citation" | "bibliography";
 
-export type Result<T, E> =
+type Result<T, E> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: E };
 
-export type BibliographyFormat = {
+type BibliographyFormat = {
   readonly mode: "bibliography";
   readonly styleID: string;
   readonly locale: string;
   readonly asHTML: boolean;
 };
 
-export type ExportFormat = {
+type ExportFormat = {
   readonly mode: "export";
   readonly translatorID: string;
 };
 
 /** Quick Copy setting, as returned by `Zotero.QuickCopy.unserializeSetting`. */
-export type QuickCopyFormat = BibliographyFormat | ExportFormat;
+type QuickCopyFormat = BibliographyFormat | ExportFormat;
 
 /** Minimal item shape the planner needs; `Zotero.Item` satisfies it. */
-export type CopyableItem = Pick<Zotero.Item, "isRegularItem">;
+type CopyableItem = Pick<Zotero.Item, "isRegularItem">;
 
 type PlanItems<T extends CopyableItem> = { readonly items: readonly T[] };
 
 /** A format plus the items to copy with it. */
-export type CopyPlan<T extends CopyableItem> =
+type CopyPlan<T extends CopyableItem> =
   | (BibliographyFormat & PlanItems<T> & { readonly asCitations: boolean })
   | (ExportFormat & PlanItems<T>);
 
-export type QuickCopyError =
+type QuickCopyError =
   | { readonly reason: "unavailable" }
   | { readonly reason: "invalid-format"; readonly detail: string }
   | { readonly reason: "no-regular-items" }
   | { readonly reason: "citations-unsupported-in-export-mode" };
 
 /** Typed facade over the untyped `Zotero.QuickCopy` service. */
-export interface QuickCopyService {
+interface QuickCopyService {
   readonly lastActiveURL: string | null | undefined;
   getFormatFromURL(url: string | null | undefined): string;
   unserializeSetting(setting: string): unknown;
@@ -60,7 +60,7 @@ export interface QuickCopyService {
  * Typed facade over the main window's `Zotero_File_Interface`.
  * zotero-types does not declare `copyItemsToClipboard`, so it lives here.
  */
-export interface ClipboardExporter {
+interface ClipboardExporter {
   copyItemsToClipboard(
     items: Zotero.Item[],
     styleID: string,
@@ -71,7 +71,7 @@ export interface ClipboardExporter {
   exportItemsToClipboard(items: Zotero.Item[], translatorID: string): void;
 }
 
-export interface QuickCopyDeps {
+interface QuickCopyDeps {
   readonly quickCopy: QuickCopyService;
   readonly exporter: ClipboardExporter;
 }
@@ -86,7 +86,7 @@ const nonEmptyString = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0;
 
 /** Validate the untyped object `unserializeSetting` returns. */
-export const parseQuickCopyFormat = (
+const parseQuickCopyFormat = (
   raw: unknown,
 ): Result<QuickCopyFormat, QuickCopyError> => {
   if (!isRecord(raw)) {
@@ -121,7 +121,7 @@ export const parseQuickCopyFormat = (
  * bibliography mode drops notes and attachments, at least one regular item
  * is required, and export mode cannot produce citations.
  */
-export const planQuickCopy = <T extends CopyableItem>(
+const planQuickCopy = <T extends CopyableItem>(
   items: readonly T[],
   format: QuickCopyFormat,
   kind: CopyKind,
@@ -145,7 +145,7 @@ export const planQuickCopy = <T extends CopyableItem>(
 };
 
 /** The only step that writes to the clipboard. */
-export const executeCopyPlan = (
+const executeCopyPlan = (
   plan: CopyPlan<Zotero.Item>,
   exporter: ClipboardExporter,
 ): void => {
@@ -163,7 +163,7 @@ export const executeCopyPlan = (
 };
 
 /** Read and parse the Quick Copy format for the last active URL. */
-export const resolveQuickCopyFormat = (
+const resolveQuickCopyFormat = (
   quickCopy: QuickCopyService,
 ): Result<QuickCopyFormat, QuickCopyError> => {
   const setting = quickCopy.getFormatFromURL(quickCopy.lastActiveURL);
@@ -181,7 +181,7 @@ const isQuickCopyService = (value: unknown): value is QuickCopyService =>
   typeof value.unserializeSetting === "function";
 
 /** Bind the facades to the live Zotero globals, if present. */
-export const getDefaultDeps = (): QuickCopyDeps | null => {
+const getDefaultDeps = (): QuickCopyDeps | null => {
   const quickCopy: unknown = Zotero.QuickCopy;
   const exporter: unknown = Zotero.getMainWindow()?.Zotero_File_Interface;
   if (isQuickCopyService(quickCopy) && isClipboardExporter(exporter)) {
