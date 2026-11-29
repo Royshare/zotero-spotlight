@@ -5,6 +5,7 @@ import {
   type OpenIntent,
 } from "./actions";
 import { CommandRegistry } from "./commands";
+import { copyItemsWithQuickCopy } from "./quickCopy";
 import type { CommandResult } from "./commands";
 import type {
   QuickOpenResult,
@@ -3707,21 +3708,10 @@ export class PaletteUI {
     item: Zotero.Item,
     citation: boolean,
   ): Promise<void> {
-    const pane = Zotero.getMainWindow()?.ZoteroPane;
-    if (!pane) {
-      return;
-    }
-    const previousSelection = (pane.getSelectedItems?.(true) || []) as number[];
-    const alreadyOnlyTarget =
-      previousSelection.length === 1 && previousSelection[0] === item.id;
-    if (!alreadyOnlyTarget) {
-      await pane.selectItems?.([item.id]);
-    }
-    pane.copySelectedItemsToClipboard(citation);
-    if (!alreadyOnlyTarget && previousSelection.length) {
-      void pane.selectItems?.(previousSelection).catch((error: unknown) => {
-        ztoolkit.log("Failed to restore previous item selection", error);
-      });
+    const kind = citation ? "citation" : "bibliography";
+    const result = copyItemsWithQuickCopy([item], kind);
+    if (!result.ok) {
+      ztoolkit.log(`Failed to copy ${kind}`, result.error);
     }
   }
 
