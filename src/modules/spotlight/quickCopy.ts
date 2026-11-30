@@ -18,8 +18,8 @@ type Result<T, E> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: E };
 
-type BibliographyFormat = {
-  readonly mode: "bibliography";
+type StyleFormat = {
+  readonly mode: "style";
   readonly styleID: string;
   readonly locale: string;
   readonly asHTML: boolean;
@@ -30,18 +30,15 @@ type ExportFormat = {
   readonly translatorID: string;
 };
 
-/** Quick Copy setting, as returned by `Zotero.QuickCopy.unserializeSetting`. */
-type QuickCopyFormat = BibliographyFormat | ExportFormat;
+/** Quick Copy setting, parsed from `Zotero.QuickCopy.unserializeSetting`. */
+type QuickCopyFormat = StyleFormat | ExportFormat;
 
-/** Minimal item shape the planner needs; `Zotero.Item` satisfies it. */
-type CopyableItem = Pick<Zotero.Item, "isRegularItem">;
-
-type PlanItems<T extends CopyableItem> = { readonly items: readonly T[] };
+type PlanItems = { readonly items: readonly Zotero.Item[] };
 
 /** A format plus the items to copy with it. */
-type CopyPlan<T extends CopyableItem> =
-  | (BibliographyFormat & PlanItems<T> & { readonly asCitations: boolean })
-  | (ExportFormat & PlanItems<T>);
+type CopyPlan =
+  | (StyleFormat & PlanItems & { readonly kind: CopyKind })
+  | (ExportFormat & PlanItems);
 
 type QuickCopyError =
   | { readonly reason: "unavailable" }
@@ -99,9 +96,12 @@ const parseQuickCopyFormat = (
     return err({ reason: "invalid-format", detail: "setting has no id" });
   }
 
+  // Zotero calls citation-style formats "bibliography" mode, even though the
+  // same style also produces citations. Rename it to "style" here so the
+  // rest of this module reads naturally.
   if (raw.mode === "bibliography") {
     return ok({
-      mode: "bibliography",
+      mode: "style",
       styleID: raw.id,
       locale: typeof raw.locale === "string" ? raw.locale : "",
       asHTML: raw.contentType === "html",
@@ -118,25 +118,21 @@ const parseQuickCopyFormat = (
 
 /**
  * Decide what to copy. Mirrors `ZoteroPane.copySelectedItemsToClipboard`:
- * bibliography mode drops notes and attachments, at least one regular item
+ * style mode drops notes and attachments, at least one regular item
  * is required, and export mode cannot produce citations.
  */
-const planQuickCopy = <T extends CopyableItem>(
-  items: readonly T[],
+const planQuickCopy = (
+  items: readonly Zotero.Item[],
   format: QuickCopyFormat,
   kind: CopyKind,
-): Result<CopyPlan<T>, QuickCopyError> => {
+): Result<CopyPlan, QuickCopyError> => {
   const regularItems = items.filter((item) => item.isRegularItem());
   if (regularItems.length === 0) {
     return err({ reason: "no-regular-items" });
   }
 
-  if (format.mode === "bibliography") {
-    return ok({
-      ...format,
-      items: regularItems,
-      asCitations: kind === "citation",
-    });
+  if (format.mode === "style") {
+    return ok({ ...format, items: regularItems, kind });
   } else if (kind === "citation") {
     return err({ reason: "citations-unsupported-in-export-mode" });
   } else {
@@ -145,17 +141,14 @@ const planQuickCopy = <T extends CopyableItem>(
 };
 
 /** The only step that writes to the clipboard. */
-const executeCopyPlan = (
-  plan: CopyPlan<Zotero.Item>,
-  exporter: ClipboardExporter,
-): void => {
-  if (plan.mode === "bibliography") {
+const executeCopyPlan = (plan: CopyPlan, exporter: ClipboardExporter): void => {
+  if (plan.mode === "style") {
     exporter.copyItemsToClipboard(
       [...plan.items],
       plan.styleID,
       plan.locale,
       plan.asHTML,
-      plan.asCitations,
+      plan.kind === "citation",
     );
   } else {
     exporter.exportItemsToClipboard([...plan.items], plan.translatorID);
@@ -198,7 +191,7 @@ export const copyItemsWithQuickCopy = (
   items: readonly Zotero.Item[],
   kind: CopyKind,
   deps: QuickCopyDeps | null = getDefaultDeps(),
-): Result<CopyPlan<Zotero.Item>, QuickCopyError> => {
+): Result<CopyPlan, QuickCopyError> => {
   if (!deps) {
     return err({ reason: "unavailable" });
   }
