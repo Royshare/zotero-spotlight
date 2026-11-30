@@ -13,6 +13,7 @@ import {
   isInReadingQueue,
   setReadingQueueState,
 } from "./readingQueue";
+import { copyItemsWithQuickCopy } from "./quickCopy";
 
 export type CommandContext = "main" | "reader" | "note";
 
@@ -316,24 +317,14 @@ export class CommandRegistry {
           }
           return { enabled: true };
         },
-        run: async ({ pane, activeItem }) => {
+        run: async ({ activeItem }) => {
           const target = getCitationTarget(activeItem);
-          if (!pane || !target) {
+          if (!target) {
             return;
           }
-          const previousSelection = (pane.getSelectedItems?.(true) ||
-            []) as number[];
-          const alreadyOnlyTarget =
-            previousSelection.length === 1 &&
-            previousSelection[0] === target.id;
-          if (!alreadyOnlyTarget) {
-            await pane.selectItems([target.id]);
-          }
-          pane.copySelectedItemsToClipboard(true);
-          if (!alreadyOnlyTarget && previousSelection.length) {
-            void pane.selectItems(previousSelection).catch((error: unknown) => {
-              ztoolkit.log("Failed to restore previous item selection", error);
-            });
+          const result = copyItemsWithQuickCopy([target], "citation");
+          if (!result.ok) {
+            ztoolkit.log("Failed to copy citation", result.error);
           }
         },
       },
@@ -361,24 +352,14 @@ export class CommandRegistry {
           }
           return { enabled: true };
         },
-        run: async ({ pane, activeItem }) => {
+        run: async ({ activeItem }) => {
           const target = getCitationTarget(activeItem);
-          if (!pane || !target) {
+          if (!target) {
             return;
           }
-          const previousSelection = (pane.getSelectedItems?.(true) ||
-            []) as number[];
-          const alreadyOnlyTarget =
-            previousSelection.length === 1 &&
-            previousSelection[0] === target.id;
-          if (!alreadyOnlyTarget) {
-            await pane.selectItems([target.id]);
-          }
-          pane.copySelectedItemsToClipboard(false);
-          if (!alreadyOnlyTarget && previousSelection.length) {
-            void pane.selectItems(previousSelection).catch((error: unknown) => {
-              ztoolkit.log("Failed to restore previous item selection", error);
-            });
+          const result = copyItemsWithQuickCopy([target], "bibliography");
+          if (!result.ok) {
+            ztoolkit.log("Failed to copy bibliography", result.error);
           }
         },
       },
